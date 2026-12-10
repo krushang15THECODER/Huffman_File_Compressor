@@ -38,7 +38,7 @@ The core compression engine lives in a single header (`include/HuffmanCompressor
 
 ---
 
-## Screenshots
+## Application Screenshots
 
 ### Main Window
 ![Main Window](assets/screenshots/main-window.png)
