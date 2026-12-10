@@ -1,0 +1,55 @@
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+Makefile
+*.ninja
+.ninja_deps
+.ninja_log
+*_autogen/
+
+# Compiled binaries and object files
+*.exe
+*.out
+*.app
+*.o
+*.obj
+*.dll
+*.so
+*.dylib
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+
+# Generated test/compression outputs
+output/
+*.huf
+*.bin
+*_decompressed.*
+
+# IDE and editor temporary files
+.vscode/
+.vs/
+.idea/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+tempCodeRunnerFile.*
+
+# OS and debug logs
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,7 @@
+Huffman coding is a lossless compression algorithm.
+It uses variable-length binary codes.
+Frequently occurring characters receive shorter codes.
+
+This is a test of our C++ file compressor!
+1234567890
+Special characters: @ # $ % & * !
