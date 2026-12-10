@@ -211,19 +211,23 @@ For distributing `HuffmanCompressorGUI.exe` outside an MSYS2 environment, see [d
 
 Verified on Windows (MSYS2 MinGW64, GCC 15.2.0, CMake 4.2.2, Ninja 1.13.2, Qt 6.10.1).
 
-### External Byte-for-Byte Verification (SHA-256)
+### External Byte-for-Byte Verification
 
-Neither the compression engine nor the GUI performs built-in checksum verification. During testing, lossless roundtrip integrity was verified externally by comparing the SHA-256 hash (`Get-FileHash` in PowerShell) of the original input file against the decompressed output file.
+Neither the compression engine nor the GUI performs built-in checksum verification. During testing, lossless roundtrip integrity was verified externally using Windows binary file comparison:
+
+```powershell
+fc.exe /b original_file decompressed_file
+```
 
 ### Verified Test Cases
 
 | Test Case | Interface | Input Size | Compressed Size | Ratio / Space Saved | Result |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Empty file (`0` bytes) | CLI | 0 B | 16 B | N/A | Decompressed to `0` B; external SHA-256 match |
-| Single-character file (`'A'` × 1,000) | CLI | 1,000 B | 143 B | 6.99 : 1 (85.7% saved) | Decompressed to 1,000 B; external SHA-256 match |
-| All 256 byte values (`0x00`–`0xFF`) | CLI | 256 B | 1,039 B | 0.25 : 1 (-305.9% saved) | Decompressed to 256 B; external SHA-256 match |
-| Plain text (`input/input.txt`) | CLI & GUI | 233 B | 304 B | 0.77 : 1 (-30.5% saved) | Decompressed to 233 B; external SHA-256 match |
-| Generated test PDF | GUI | 3,131 B | 2,038 B | 1.54 : 1 (34.9% saved) | Decompressed to 3,131 B; external SHA-256 match |
+| Empty file (`0` bytes) | CLI | 0 B | 16 B | N/A | Decompressed to `0` B; Byte-for-byte comparison passed (fc.exe /b) |
+| Single-character file (`'A'` × 1,000) | CLI | 1,000 B | 143 B | 6.99 : 1 (85.7% saved) | Decompressed to 1,000 B; Byte-for-byte comparison passed (fc.exe /b) |
+| All 256 byte values (`0x00`–`0xFF`) | CLI | 256 B | 1,039 B | 0.25 : 1 (-305.9% saved) | Decompressed to 256 B; Byte-for-byte comparison passed (fc.exe /b) |
+| Plain text (`input/input.txt`) | CLI & GUI | 233 B | 304 B | 0.77 : 1 (-30.5% saved) | Decompressed to 233 B; Byte-for-byte comparison passed (fc.exe /b) |
+| Generated test PDF | GUI | 3,131 B | 2,038 B | 1.54 : 1 (34.9% saved) | Decompressed to 3,131 B; Byte-for-byte comparison passed (fc.exe /b) |
 | Real PDF (`TEST_FILE.pdf`) | GUI | 6,030,438 B (5.75 MB) | 4,910,810 B (4.68 MB) | 1.23 : 1 (18.6% saved) | Observed in GUI screenshots (compress & decompress succeeded) |
 | Missing input / identical paths / bad output dir | GUI | — | — | — | Blocked before execution with error message |
 | Non-`HUF1` file passed to decompress | GUI | — | — | — | Rejected cleanly (`Invalid Huffman file.`) |
