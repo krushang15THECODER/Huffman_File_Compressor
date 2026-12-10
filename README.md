@@ -1,27 +1,27 @@
 # Huffman File Compressor
 
-A lossless file compression and decompression tool written in **C++17**, featuring both a standalone **command-line interface (CLI)** and an optional **Qt 6 Widgets desktop GUI** for Windows.
+A lossless file compression and decompression tool written in **C++17**, featuring a standalone **command-line interface (CLI)** and an optional **Qt 6 Widgets desktop GUI** for Windows.
 
 ---
 
 ## Project Overview
 
-Huffman File Compressor encodes and decodes arbitrary files at the byte level using canonical-style deterministic Huffman coding and stores compressed data in a custom `HUF1` binary container format.
+Huffman File Compressor encodes and decodes arbitrary files at the byte level using **deterministic byte-level Huffman coding** and stores compressed data in a custom `HUF1` binary container format.
 
-The core compression engine lives in a single header (`include/HuffmanCompressor.h`) and is shared directly by both the CLI and the Qt 6 GUI. The GUI target is optional in CMake (`BUILD_GUI=OFF` by default), allowing the CLI to build with zero external dependencies.
+The core compression engine lives in a single header ([`include/HuffmanCompressor.h`](include/HuffmanCompressor.h)) and is shared directly by both the CLI and the Qt 6 GUI. The GUI target is optional in CMake (`BUILD_GUI=OFF` by default), allowing the CLI to build with zero external dependencies.
 
 ---
 
 ## Features
 
-- **Lossless Byte-Level Compression & Decompression** — Supports both text and binary files (e.g., `.txt`, `.pdf`, `.png`, etc.).
+- **Lossless Byte-Level Compression & Decompression** — Supports both text and binary files.
+- **Deterministic Huffman Tree Construction** — Breaks equal-frequency ties using the subtree's minimum byte value (`minSymbol`).
 - **Custom `HUF1` Binary Format** — Embeds magic signature, original file size, and serialized Huffman tree for self-contained decompression.
-- **Standalone CLI** — Fast command-line compression and decompression with no Qt dependency.
+- **Standalone CLI** — Command-line compression and decompression with no Qt dependency.
 - **Qt 6 Widgets Desktop GUI (Optional)**:
-  - Clean, minimal Windows interface.
-  - Mode toggle for **Compress File** and **Decompress File**.
+  - Clean, minimal Windows interface with **Compress File** and **Decompress File** modes.
   - Native file dialogs for input selection and output destination.
-  - Background processing via `QThread` so the UI stays responsive.
+  - Background execution via `QThread` so the UI remains responsive.
   - Indeterminate progress indicator and clear status feedback.
   - Displays original size, compressed size, compression ratio, and space saved (%).
   - Pre-execution path validation (missing files, identical input/output paths, invalid directories) and graceful error reporting.
@@ -31,7 +31,7 @@ The core compression engine lives in a single header (`include/HuffmanCompressor
 ## Technology Stack
 
 - **Language:** C++17
-- **Algorithm:** Static Huffman Coding (byte-level)
+- **Algorithm:** Deterministic byte-level Huffman coding
 - **GUI Framework:** Qt 6 Widgets (optional)
 - **Build System:** CMake (3.16+) & Ninja
 - **Compiler / Toolchain:** MSYS2 MinGW64 (`g++`)
@@ -53,16 +53,16 @@ The core compression engine lives in a single header (`include/HuffmanCompressor
 
 ## How Huffman Coding Works
 
-Huffman coding is an entropy-encoding algorithm that assigns shorter bit sequences to frequently occurring bytes and longer bit sequences to less frequent bytes. Because no code is a prefix of another (prefix-free property), the bit stream can be decoded unambiguously.
+Huffman coding assigns shorter bit sequences to frequently occurring byte values and longer bit sequences to less frequent bytes. Because no generated code is a prefix of another, the bit stream can be decoded unambiguously.
 
 ### Compression Pipeline
 
 ```text
 Input File
   → Frequency Counting (256-byte histogram)
-  → Huffman Tree Construction (min-heap priority queue)
+  → Huffman Tree Construction (min-heap priority queue, minSymbol tie-breaking)
   → Code Generation (prefix-free binary codes)
-  → Bit Packing (8 bits per output byte)
+  → Bit Packing (8 bits per output byte, MSB-first)
   → HUF1 File
 ```
 
@@ -77,7 +77,14 @@ HUF1 File
   → Restored Original File
 ```
 
-*Note: Byte-level Huffman coding depends heavily on the statistical distribution of bytes in the input. Files with repeated patterns (such as plain text, logs, or uncompressed documents) compress well, whereas already-compressed formats (e.g., `.zip`, `.jpg`, `.mp4`) or very small files may not shrink—and small files can become larger due to `HUF1` header and tree metadata overhead.*
+### Compression Metrics Formulas
+
+The GUI calculates compression statistics from the original and compressed byte counts as follows:
+
+- **Compression Ratio:** $\text{Original Size} / \text{Compressed Size}$ (formatted as `X.XX : 1`, or `N/A` if either size is `0` bytes)
+- **Space Saved (%):** $\left(1 - \frac{\text{Compressed Size}}{\text{Original Size}}\right) \times 100\%$ (or `0.0%` if either size is `0` bytes)
+
+*Note: Byte-level Huffman coding depends on the frequency distribution of bytes in the input. Files with repeated patterns (such as plain text, logs, or uncompressed documents) compress well, whereas already-compressed formats (e.g., `.zip`, `.jpg`, `.mp4`) or very small files may grow due to `HUF1` header and tree metadata overhead.*
 
 ---
 
@@ -85,32 +92,45 @@ HUF1 File
 
 ```text
 Compressor/
-├── CMakeLists.txt              # Build configuration (BUILD_GUI option)
+├── CMakeLists.txt                   # Build configuration (BUILD_GUI option, OFF by default)
 ├── include/
-│   └── HuffmanCompressor.h     # Core C++17 Huffman engine & HUF1 I/O
+│   ├── HuffmanCompressor.h          # Integrated C++17 Huffman engine & HUF1 I/O
+│   ├── BitPacker.h                  # Earlier modular/experimental header
+│   ├── Decoder.h                    # Earlier modular/experimental header
+│   ├── Encoder.h                    # Earlier modular/experimental header
+│   ├── FileReader.h                 # Earlier modular/experimental header
+│   ├── FileWriter.h                 # Earlier modular/experimental header
+│   ├── HuffmanEncoder.h             # Earlier modular/experimental header
+│   ├── HuffmanNode.h                # Earlier modular/experimental header
+│   ├── HuffmanTree.h                # Earlier modular/experimental header
+│   └── MinHeap.h                    # Earlier modular/experimental header
 ├── src/
-│   └── main.cpp                # CLI entry point (compress / decompress)
+│   ├── main.cpp                     # CLI entry point (compress / decompress)
+│   └── test_tree.cpp                # Earlier standalone tree test
 ├── gui/
-│   ├── main_gui.cpp            # Qt 6 application entry point
-│   ├── MainWindow.h / .cpp     # Qt 6 Widgets UI and state management
-│   └── CompressionWorker.h/.cpp# QThread worker, path validation, cout guard
+│   ├── main_gui.cpp                 # Qt 6 application entry point
+│   ├── MainWindow.h / .cpp          # Qt 6 Widgets UI, dialogs, and metrics display
+│   └── CompressionWorker.h / .cpp   # QThread worker, path validation, RAII std::cout guard
 ├── input/
-│   └── input.txt               # Sample text input
+│   └── input.txt                    # Sample text input
+├── docs/
+│   └── WINDOWS_DEPLOYMENT.md        # Standalone Windows DLL deployment guide
 ├── assets/
-│   └── screenshots/            # GUI screenshots
-├── LICENSE
+│   └── screenshots/                 # GUI screenshots
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
+├── LICENSE
 └── .editorconfig
 ```
 
-- **Engine Decoupling:** `gui/CompressionWorker` invokes `huffman::compressFile()` and `huffman::decompressFile()` directly on a worker `QThread` and uses an exception-safe RAII `std::cout` redirect guard to surface engine diagnostics to the UI without modifying the core engine.
+- **Engine Decoupling:** `gui/CompressionWorker` calls `huffman::compressFile()` and `huffman::decompressFile()` directly on a worker `QThread` and uses an exception-safe RAII `std::cout` redirect guard to surface engine messages in the UI without modifying `include/HuffmanCompressor.h`.
+- **Integrated vs. Experimental Files:** Both the CLI (`src/main.cpp`) and GUI (`gui/`) use `include/HuffmanCompressor.h`. The remaining headers in `include/` and `src/test_tree.cpp` are earlier modular/experimental components kept intact for reference.
 
 ---
 
 ## `HUF1` File Format
 
-Every `.huf` file produced by this compressor follows a little-endian binary layout:
+Every `.huf` file produced by this compressor uses a little-endian binary layout:
 
 | Offset | Size (Bytes) | Field | Description |
 | :--- | :--- | :--- | :--- |
@@ -125,7 +145,7 @@ Every `.huf` file produced by this compressor follows a little-endian binary lay
 ## Installation Prerequisites (Windows / MSYS2 MinGW64)
 
 1. Install [MSYS2](https://www.msys2.org/).
-2. Open the **MSYS2 MinGW64** terminal and install the toolchain:
+2. Open the **MSYS2 MinGW64** terminal and install the build toolchain:
    ```bash
    pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
    ```
@@ -137,9 +157,9 @@ Every `.huf` file produced by this compressor follows a little-endian binary lay
 
 ---
 
-## Building the CLI
+## Building
 
-`BUILD_GUI` is `OFF` by default, so the CLI builds without Qt:
+### CLI Only (Default, No Qt Required)
 
 ```powershell
 cmake -S . -B build-cli -G Ninja
@@ -152,57 +172,32 @@ Or compile directly with `g++`:
 g++ -std=c++17 -Iinclude src/main.cpp -o main.exe
 ```
 
----
-
-## Building the Qt 6 GUI
-
-Enable `BUILD_GUI=ON` when configuring CMake:
+### CLI + Qt 6 Desktop GUI
 
 ```powershell
 cmake -S . -B build-gui -G Ninja -DBUILD_GUI=ON
 cmake --build build-gui
 ```
 
-### Deploying for Standalone Execution (Outside MSYS2)
-
-To run `HuffmanCompressorGUI.exe` without `C:\msys64\mingw64\bin` in `PATH`, deploy Qt plugins and copy the required MinGW64 runtime DLLs into `build-gui\`:
-
-```powershell
-windeployqt6.exe .\build-gui\HuffmanCompressorGUI.exe
-```
-
-In an MSYS2 MinGW64 shell, copy the transitive MinGW64 DLLs (e.g., `libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`, ICU, HarfBuzz, etc.) resolved by `ldd`:
-
-```bash
-ldd build-gui/HuffmanCompressorGUI.exe build-gui/*.dll build-gui/*/*.dll \
-  | grep -io '/mingw64/bin/[^ ]*' | sort -u \
-  | xargs -I{} cp -u '{}' build-gui/
-```
+For distributing `HuffmanCompressorGUI.exe` outside an MSYS2 environment, see [docs/WINDOWS_DEPLOYMENT.md](docs/WINDOWS_DEPLOYMENT.md).
 
 ---
 
-## Running the Application
+## Running & Examples
 
-### GUI
+### Desktop GUI
+
 ```powershell
 .\build-gui\HuffmanCompressorGUI.exe
 ```
 
-### CLI
-```powershell
-.\build-cli\main.exe compress <input_file> <output_file.huf>
-.\build-cli\main.exe decompress <input_file.huf> <output_file>
-```
-
----
-
-## Compression & Decompression Examples
+### Command-Line Interface
 
 ```powershell
-# Compress the included sample file
+# Compress a file
 .\build-cli\main.exe compress input\input.txt sample.huf
 
-# Decompress it back
+# Decompress a .huf file
 .\build-cli\main.exe decompress sample.huf restored.txt
 ```
 
@@ -210,43 +205,49 @@ ldd build-gui/HuffmanCompressorGUI.exe build-gui/*.dll build-gui/*/*.dll \
 
 ## Testing and Verification
 
-Verified on Windows 11 (MSYS2 MinGW64, GCC 15.2.0, CMake 4.2.2, Ninja 1.13.2, Qt 6.10.1):
+Verified on Windows 11 (MSYS2 MinGW64, GCC 15.2.0, CMake 4.2.2, Ninja 1.13.2, Qt 6.10.1).
 
-- **CLI (`BUILD_GUI=OFF`):** Built `build-cli\main.exe` without Qt and verified compress/decompress roundtrip on `input/input.txt` with matching SHA-256 hashes.
-- **GUI (`BUILD_GUI=ON`):** Built `build-gui\HuffmanCompressorGUI.exe` and verified:
-  - Text file compression and decompression with SHA-256 byte-for-byte match.
-  - Binary PDF compression and decompression with SHA-256 byte-for-byte match.
-  - Graceful error handling for missing input files, identical input/output paths, missing output directories, and invalid non-`HUF1` files.
-  - Standalone DLL resolution via `ldd` outside the MSYS2 `PATH`.
+### Byte-for-Byte Verification (SHA-256)
 
----
+Lossless roundtrip correctness is verified by comparing the SHA-256 cryptographic hash of the original input file against the decompressed output file (`Get-FileHash` in PowerShell / `QCryptographicHash::Sha256` in Qt). An identical hash confirms zero byte loss or corruption.
 
-## Sample Compression Results
+### Verified Test Cases
 
-The following results were directly observed using this implementation:
-
-| File | Type | Original Size | Compressed Size | Ratio | Space Saved | Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `input/input.txt` | Plain Text | 233 B | 304 B | — | -30.5% | Small file; `HUF1` header + tree overhead exceeds payload savings |
-| `gui_test_sample.pdf` | Test PDF | 3,131 B | 2,038 B | 1.54 : 1 | 34.9% | Generated test PDF with repeated stream data |
-| `TUTORIAL11MATHS.pdf` | Real PDF | 6,030,438 B (5.75 MB) | 4,910,810 B (4.68 MB) | 1.23 : 1 | 18.6% | Observed in GUI screenshot |
+| Test Case | Interface | Input Size | Compressed Size | Ratio / Space Saved | Result |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Empty file (`0` bytes) | CLI | 0 B | 16 B | N/A | Decompressed to `0` B; SHA-256 match |
+| Single-character file (`'A'` × 1,000) | CLI | 1,000 B | 143 B | 6.99 : 1 (85.7% saved) | Decompressed to 1,000 B; SHA-256 match |
+| All 256 byte values (`0x00`–`0xFF` × 4) | CLI | 1,024 B | 1,807 B | 0.57 : 1 (-76.5%) | Decompressed to 1,024 B; SHA-256 match |
+| Plain text (`input/input.txt`) | CLI & GUI | 233 B | 304 B | 0.77 : 1 (-30.5%) | Decompressed to 233 B; SHA-256 match |
+| Generated test PDF | GUI | 3,131 B | 2,038 B | 1.54 : 1 (34.9% saved) | Decompressed; SHA-256 match |
+| Real PDF (`TUTORIAL11MATHS.pdf`) | GUI | 6,030,438 B (5.75 MB) | 4,910,810 B (4.68 MB) | 1.23 : 1 (18.6% saved) | Observed in GUI screenshots |
+| Missing input / identical paths / bad output dir | GUI | — | — | — | Blocked before execution with error message |
+| Non-`HUF1` file passed to decompress | GUI | — | — | — | Rejected cleanly (`Invalid Huffman file.`) |
 
 ---
 
 ## Limitations
 
-- **In-Memory Processing:** Reads the entire input and encoded data into memory; not suited for multi-gigabyte files on memory-constrained systems.
-- **Indeterminate Progress:** Because `huffman::compressFile` and `huffman::decompressFile` do not expose byte-level progress callbacks, the GUI displays an indeterminate busy indicator rather than a percentage.
-- **Static Byte-Level Model:** Does not perform dictionary matching (LZ77/LZ78) or block-streaming, so compression ratios on already-compressed media will be minimal or negative.
+1. **Compression is not guaranteed to reduce file size:** Small files, uniform-byte files, and already-compressed formats may expand due to the `HUF1` header and serialized Huffman tree overhead.
+2. **Entire-file and intermediate data are loaded into memory:** `compressFile` and `decompressFile` buffer the full input, bit-string/decoded bytes, and packed output in RAM, making multi-gigabyte files unsuitable on memory-constrained systems.
+3. **No streaming compression:** Files are read completely before encoding or decoding begins rather than processed in chunks.
+4. **No automatic raw-storage fallback:** When Huffman coding produces a larger output than the input, the compressor still writes the `HUF1` compressed representation.
+5. **No checksum-based integrity verification in `HUF1`:** The `HUF1` header validates the `"HUF1"` signature, tree structure, and `originalSize`, but does not store a CRC32 or hash checksum to detect silent bit flips that still form valid codes.
+6. **Original file metadata is not preserved:** Original filename, extension, timestamps, and file permissions are not stored in `HUF1`.
+7. **Indeterminate GUI progress:** Because the core engine does not expose byte-level progress callbacks, the GUI displays an indeterminate busy indicator while running.
+8. **No batch or multi-file compression support:** Both the CLI and GUI operate on one input file and one output file per invocation.
 
 ---
 
-## Future Improvements
+## Roadmap
 
-- Streaming chunked I/O for large files with lower memory usage.
-- Optional progress callback interface for deterministic percentage progress in the GUI.
-- Drag-and-drop file support in the Qt 6 main window.
-- Automated unit test suite (CTest) integrated into CMake.
+- [ ] Streaming chunked I/O to reduce memory usage on large files
+- [ ] Optional progress callback interface for deterministic percentage progress in the GUI
+- [ ] Integrity checksum (e.g., CRC32) in a future container version
+- [ ] Raw-storage fallback flag when compressed output exceeds input size
+- [ ] Drag-and-drop file support in the Qt 6 main window
+- [ ] Batch / multi-file queue support
+- [ ] Automated CTest suite integrated into CMake
 
 ---
 
