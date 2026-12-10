@@ -1,6 +1,6 @@
 # Huffman File Compressor
 
-A lossless file compression and decompression tool written in **C++17**, featuring a standalone **command-line interface (CLI)** and an optional **Qt 6 Widgets desktop GUI** for Windows.
+A lossless file compression and decompression tool written in **C++17**, featuring a **CLI independent of Qt** and an optional **Qt 6 Widgets desktop GUI** for Windows.
 
 ---
 
@@ -17,7 +17,7 @@ The core compression engine lives in a single header ([`include/HuffmanCompresso
 - **Lossless Byte-Level Compression & Decompression** — Supports both text and binary files.
 - **Deterministic Huffman Tree Construction** — Breaks equal-frequency ties using the subtree's minimum byte value (`minSymbol`).
 - **Custom `HUF1` Binary Format** — Embeds magic signature, original file size, and serialized Huffman tree for self-contained decompression.
-- **Standalone CLI** — Command-line compression and decompression with no Qt dependency.
+- **CLI Independent of Qt** — Command-line compression and decompression that builds and runs with no Qt dependency.
 - **Qt 6 Widgets Desktop GUI (Optional)**:
   - Clean, minimal Windows interface with **Compress File** and **Decompress File** modes.
   - Native file dialogs for input selection and output destination.
@@ -40,14 +40,14 @@ The core compression engine lives in a single header ([`include/HuffmanCompresso
 
 ## Application Screenshots
 
-### Main Window
-![Main Window](assets/screenshots/main-window.png)
+### Main Interface
+![Main Interface](assets/screenshots/main-window.png)
 
-### Successful Compression
-![Successful Compression](assets/screenshots/compression-success.png)
+### Compression Result
+![Compression Result](assets/screenshots/compression-success.png)
 
-### Successful Decompression
-![Successful Decompression](assets/screenshots/decompression-success.png)
+### Decompression Result
+![Decompression Result](assets/screenshots/decompression-success.png)
 
 ---
 
@@ -79,16 +79,23 @@ HUF1 File
 
 ### Compression Metrics Formulas
 
-The GUI calculates compression statistics from the original and compressed byte counts as follows:
+The GUI calculates compression statistics from the input and output file sizes (`originalSize` and `compressedSize`) when both are non-zero:
 
-- **Compression Ratio:** $\text{Original Size} / \text{Compressed Size}$ (formatted as `X.XX : 1`, or `N/A` if either size is `0` bytes)
-- **Space Saved (%):** $\left(1 - \frac{\text{Compressed Size}}{\text{Original Size}}\right) \times 100\%$ (or `0.0%` if either size is `0` bytes)
+- **Compression Ratio:** `Original Size / Compressed Size` (formatted as `X.XX : 1`, or `N/A` if either size is `0` bytes)
+- **Space Saved (%):** `((Original Size - Compressed Size) / Original Size) * 100` (formatted as `X.X%`, or `0.0%` if either size is `0` bytes)
+
+A negative space-saving percentage means the compressed `.huf` file became larger than the original file.
 
 *Note: Byte-level Huffman coding depends on the frequency distribution of bytes in the input. Files with repeated patterns (such as plain text, logs, or uncompressed documents) compress well, whereas already-compressed formats (e.g., `.zip`, `.jpg`, `.mp4`) or very small files may grow due to `HUF1` header and tree metadata overhead.*
 
 ---
 
 ## Project Architecture
+
+- **Separate Interfaces:** The CLI (`src/main.cpp`) and Qt 6 Widgets GUI (`gui/`) act as independent front-ends.
+- **Shared Compression Engine:** Both interfaces call `huffman::compressFile()` and `huffman::decompressFile()` directly in `include/HuffmanCompressor.h`, which handles all compression, decompression, and `HUF1` file I/O.
+- **Background GUI Execution:** `MainWindow` delegates file operations to `CompressionWorker` running on a dedicated `QThread`, using an exception-safe RAII `std::cout` redirect guard (`CoutRedirectGuard`) to surface engine messages in the UI without modifying `include/HuffmanCompressor.h`.
+- **Integrated vs. Earlier Modular Files:** Only `include/HuffmanCompressor.h` is used by the CLI and GUI builds; the remaining headers in `include/` and `src/test_tree.cpp` are earlier modular/experimental components kept intact for reference.
 
 ```text
 Compressor/
@@ -122,9 +129,6 @@ Compressor/
 ├── LICENSE
 └── .editorconfig
 ```
-
-- **Engine Decoupling:** `gui/CompressionWorker` calls `huffman::compressFile()` and `huffman::decompressFile()` directly on a worker `QThread` and uses an exception-safe RAII `std::cout` redirect guard to surface engine messages in the UI without modifying `include/HuffmanCompressor.h`.
-- **Integrated vs. Experimental Files:** Both the CLI (`src/main.cpp`) and GUI (`gui/`) use `include/HuffmanCompressor.h`. The remaining headers in `include/` and `src/test_tree.cpp` are earlier modular/experimental components kept intact for reference.
 
 ---
 
@@ -205,22 +209,22 @@ For distributing `HuffmanCompressorGUI.exe` outside an MSYS2 environment, see [d
 
 ## Testing and Verification
 
-Verified on Windows 11 (MSYS2 MinGW64, GCC 15.2.0, CMake 4.2.2, Ninja 1.13.2, Qt 6.10.1).
+Verified on Windows (MSYS2 MinGW64, GCC 15.2.0, CMake 4.2.2, Ninja 1.13.2, Qt 6.10.1).
 
-### Byte-for-Byte Verification (SHA-256)
+### External Byte-for-Byte Verification (SHA-256)
 
-Lossless roundtrip correctness is verified by comparing the SHA-256 cryptographic hash of the original input file against the decompressed output file (`Get-FileHash` in PowerShell / `QCryptographicHash::Sha256` in Qt). An identical hash confirms zero byte loss or corruption.
+Neither the compression engine nor the GUI performs built-in checksum verification. During testing, lossless roundtrip integrity was verified externally by comparing the SHA-256 hash (`Get-FileHash` in PowerShell) of the original input file against the decompressed output file.
 
 ### Verified Test Cases
 
 | Test Case | Interface | Input Size | Compressed Size | Ratio / Space Saved | Result |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Empty file (`0` bytes) | CLI | 0 B | 16 B | N/A | Decompressed to `0` B; SHA-256 match |
-| Single-character file (`'A'` × 1,000) | CLI | 1,000 B | 143 B | 6.99 : 1 (85.7% saved) | Decompressed to 1,000 B; SHA-256 match |
-| All 256 byte values (`0x00`–`0xFF` × 4) | CLI | 1,024 B | 1,807 B | 0.57 : 1 (-76.5%) | Decompressed to 1,024 B; SHA-256 match |
-| Plain text (`input/input.txt`) | CLI & GUI | 233 B | 304 B | 0.77 : 1 (-30.5%) | Decompressed to 233 B; SHA-256 match |
-| Generated test PDF | GUI | 3,131 B | 2,038 B | 1.54 : 1 (34.9% saved) | Decompressed; SHA-256 match |
-| Real PDF (`TUTORIAL11MATHS.pdf`) | GUI | 6,030,438 B (5.75 MB) | 4,910,810 B (4.68 MB) | 1.23 : 1 (18.6% saved) | Observed in GUI screenshots |
+| Empty file (`0` bytes) | CLI | 0 B | 16 B | N/A | Decompressed to `0` B; external SHA-256 match |
+| Single-character file (`'A'` × 1,000) | CLI | 1,000 B | 143 B | 6.99 : 1 (85.7% saved) | Decompressed to 1,000 B; external SHA-256 match |
+| All 256 byte values (`0x00`–`0xFF`) | CLI | 256 B | 1,039 B | 0.25 : 1 (-305.9% saved) | Decompressed to 256 B; external SHA-256 match |
+| Plain text (`input/input.txt`) | CLI & GUI | 233 B | 304 B | 0.77 : 1 (-30.5% saved) | Decompressed to 233 B; external SHA-256 match |
+| Generated test PDF | GUI | 3,131 B | 2,038 B | 1.54 : 1 (34.9% saved) | Decompressed to 3,131 B; external SHA-256 match |
+| Real PDF (`TEST_FILE.pdf`) | GUI | 6,030,438 B (5.75 MB) | 4,910,810 B (4.68 MB) | 1.23 : 1 (18.6% saved) | Observed in GUI screenshots (compress & decompress succeeded) |
 | Missing input / identical paths / bad output dir | GUI | — | — | — | Blocked before execution with error message |
 | Non-`HUF1` file passed to decompress | GUI | — | — | — | Rejected cleanly (`Invalid Huffman file.`) |
 
@@ -229,10 +233,10 @@ Lossless roundtrip correctness is verified by comparing the SHA-256 cryptographi
 ## Limitations
 
 1. **Compression is not guaranteed to reduce file size:** Small files, uniform-byte files, and already-compressed formats may expand due to the `HUF1` header and serialized Huffman tree overhead.
-2. **Entire-file and intermediate data are loaded into memory:** `compressFile` and `decompressFile` buffer the full input, bit-string/decoded bytes, and packed output in RAM, making multi-gigabyte files unsuitable on memory-constrained systems.
+2. **Entire-file data and intermediate encoded data are loaded into memory:** `compressFile` and `decompressFile` buffer the full input, bit-string/decoded bytes, and packed output in RAM, making multi-gigabyte files unsuitable on memory-constrained systems.
 3. **No streaming compression:** Files are read completely before encoding or decoding begins rather than processed in chunks.
 4. **No automatic raw-storage fallback:** When Huffman coding produces a larger output than the input, the compressor still writes the `HUF1` compressed representation.
-5. **No checksum-based integrity verification in `HUF1`:** The `HUF1` header validates the `"HUF1"` signature, tree structure, and `originalSize`, but does not store a CRC32 or hash checksum to detect silent bit flips that still form valid codes.
+5. **No checksum-based integrity verification in `HUF1`:** `HUF1` does not store a CRC32 or cryptographic hash, so silent bit flips that still produce valid Huffman codes of matching length go undetected. However, the absence of a checksum does not mean all malformed files go undetected—`decompressFile` still validates the `"HUF1"` signature, header sizes (`treeSize <= 1024`), empty-file consistency, serialized tree structure, tree traversal bounds, and exact decoded byte count matching `originalSize`.
 6. **Original file metadata is not preserved:** Original filename, extension, timestamps, and file permissions are not stored in `HUF1`.
 7. **Indeterminate GUI progress:** Because the core engine does not expose byte-level progress callbacks, the GUI displays an indeterminate busy indicator while running.
 8. **No batch or multi-file compression support:** Both the CLI and GUI operate on one input file and one output file per invocation.
